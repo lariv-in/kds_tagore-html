@@ -4,13 +4,13 @@
 	<meta charset="utf-8"/>
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
 	<title>{{ title }}</title>
-	{{ pwa_head() }}
+	{{ pwa_head }}
 </head>
 <body>
-<nav data-gjs-type="p_website.navbar" data-logo-alt="KDS and Tagore Pvt. Ltd." data-logo-src="{{ media_url('/website/static/logo.svg') }}" data-nav-links="[{&quot;title&quot;:&quot;Home&quot;,&quot;path&quot;:&quot;/&quot;},{&quot;title&quot;:&quot;Privacy Policy&quot;,&quot;path&quot;:&quot;/privacy-policy&quot;}]" data-variant="kds" class="gjs-navbar site-header">
+<nav data-gjs-type="p_website.navbar" data-logo-alt="KDS and Tagore Pvt. Ltd." data-logo-src="{{ media_url "/website/static/logo.svg" }}" data-nav-links="[{&quot;title&quot;:&quot;Home&quot;,&quot;path&quot;:&quot;/&quot;},{&quot;title&quot;:&quot;Privacy Policy&quot;,&quot;path&quot;:&quot;/privacy-policy&quot;}]" data-variant="kds" class="gjs-navbar site-header">
 	<div class="container nav-container">
 		<a href="/" class="gjs-navbar-brand brand">
-			<img alt="KDS and Tagore Pvt. Ltd." data-gjs-type="p_website.navbar-logo" class="gjs-navbar-logo brand-logo" src="{{ media_url('/website/static/logo.svg') }}"/>
+			<img alt="KDS and Tagore Pvt. Ltd." data-gjs-type="p_website.navbar-logo" class="gjs-navbar-logo brand-logo" src="{{ media_url "/website/static/logo.svg" }}"/>
 		</a>
 		<button type="button" aria-label="Toggle navigation" aria-expanded="false" class="gjs-navbar-menu-btn mobile-nav-toggle">
 			<span class="hamburger-bar"></span>
@@ -226,7 +226,7 @@
 	<div class="container footer-grid">
 		<div>
 			<a href="/" aria-label="KDS and Tagore Pvt. Ltd." class="brand footer-brand">
-				<img src="{{ media_url('/website/static/logo.svg') }}" alt="KDS and Tagore Pvt. Ltd." class="brand-logo"/>
+				<img src="{{ media_url "/website/static/logo.svg" }}" alt="KDS and Tagore Pvt. Ltd." class="brand-logo"/>
 			</a>
 			<p class="footer-tagline">Advanced laser cutting, bending, and custom fabrication for precision manufacturing.</p>
 		</div>
