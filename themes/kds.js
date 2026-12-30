@@ -206,29 +206,55 @@
       ctx.restore();
     }
 
-    function drawGear(ctx, cx, cy, outerR, teeth, angle, strokeColor, fillColor) {
-      var innerR = outerR * 0.84;
-      var rootR = outerR * 0.72;
-      var hubR = outerR * 0.24;
+    // Precision metric spur gear rendered from a shared module `mod` and 20° pressure angle
+    // so every meshing pair shares identical circular pitch (π·mod) and tooth thickness.
+    function drawGear(ctx, cx, cy, mod, teeth, angle, strokeColor, fillColor, options) {
+      var opts = options || {};
+      var pitchR = (mod * teeth) / 2;
+      var outerR = pitchR + 0.92 * mod; // slight tip clearance
+      var rootR = Math.max(mod * 1.4, pitchR - 1.2 * mod);
+      var hubR = Math.min(rootR * 0.42, Math.max(mod * 2.1, pitchR * 0.24));
+      var tanAlpha = Math.tan((20 * Math.PI) / 180); // standard 20° pressure angle
+      var halfPitchArc = (Math.PI * mod) / 4; // half tooth thickness at pitch circle (exact 50/50)
       var step = (Math.PI * 2) / teeth;
+
+      // Exact angular half-widths at root, pitch, and tip radii
+      var halfRootArc = halfPitchArc + (pitchR - rootR) * tanAlpha;
+      var halfTipArc = Math.max(mod * 0.14, halfPitchArc - (outerR - pitchR) * tanAlpha);
+      var aRoot = Math.min(step * 0.36, halfRootArc / rootR);
+      var aPitch = halfPitchArc / pitchR; // equals step / 4
+      var aTip = Math.max(step * 0.08, halfTipArc / outerR);
+      var midR = (pitchR + outerR) * 0.5;
+      var aMid = (aPitch + aTip) * 0.5;
 
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(angle);
 
+      // Tooth center for tooth i=0 is strictly along local +X (angle = 0)
       ctx.beginPath();
       for (var i = 0; i < teeth; i++) {
-        var a0 = i * step;
-        var a1 = a0 + step * 0.18;
-        var a2 = a0 + step * 0.32;
-        var a3 = a0 + step * 0.56;
-        var a4 = a0 + step * 0.7;
-        if (i === 0) ctx.moveTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-        else ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
-        ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
-        ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
-        ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
-        ctx.lineTo(Math.cos(a4) * innerR, Math.sin(a4) * innerR);
+        var c = i * step;
+        var p0 = c - step * 0.5;
+        var p1 = c - aRoot;
+        var p2 = c - aPitch;
+        var p3 = c - aMid;
+        var p4 = c - aTip;
+        var p5 = c + aTip;
+        var p6 = c + aMid;
+        var p7 = c + aPitch;
+        var p8 = c + aRoot;
+
+        if (i === 0) ctx.moveTo(Math.cos(p0) * rootR, Math.sin(p0) * rootR);
+        else ctx.lineTo(Math.cos(p0) * rootR, Math.sin(p0) * rootR);
+        ctx.lineTo(Math.cos(p1) * rootR, Math.sin(p1) * rootR);
+        ctx.lineTo(Math.cos(p2) * pitchR, Math.sin(p2) * pitchR);
+        ctx.lineTo(Math.cos(p3) * midR, Math.sin(p3) * midR);
+        ctx.lineTo(Math.cos(p4) * outerR, Math.sin(p4) * outerR);
+        ctx.lineTo(Math.cos(p5) * outerR, Math.sin(p5) * outerR);
+        ctx.lineTo(Math.cos(p6) * midR, Math.sin(p6) * midR);
+        ctx.lineTo(Math.cos(p7) * pitchR, Math.sin(p7) * pitchR);
+        ctx.lineTo(Math.cos(p8) * rootR, Math.sin(p8) * rootR);
       }
       ctx.closePath();
       if (fillColor) {
@@ -236,312 +262,439 @@
         ctx.fill();
       }
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 1.25;
+      ctx.lineWidth = 1.2;
+      ctx.lineJoin = "round";
       ctx.stroke();
 
-      // Pitch circle dashed
+      // Exact pitch circle (dashed) — adjacent gears kiss precisely on this circle
       ctx.beginPath();
-      ctx.setLineDash([4, 5]);
-      ctx.arc(0, 0, (outerR + innerR) * 0.5, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(ACCENT, 0.22);
-      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.arc(0, 0, pitchR, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(ACCENT, 0.28);
+      ctx.lineWidth = 0.9;
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Inner lightening spokes
+      // Inner web rim & lightening holes (only on gears large enough)
+      var webR = rootR * 0.82;
+      if (webR - hubR > mod * 2.2) {
+        ctx.beginPath();
+        ctx.arc(0, 0, webR, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(WHITE, 0.16);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        var holeCount = teeth >= 26 ? 6 : teeth >= 18 ? 5 : 4;
+        var holeOrbit = (webR + hubR) * 0.5;
+        var holeR = Math.min((webR - hubR) * 0.34, (holeOrbit * Math.PI) / holeCount * 0.58);
+        if (holeR > 3) {
+          for (var s = 0; s < holeCount; s++) {
+            var sa = (s * Math.PI * 2) / holeCount;
+            ctx.beginPath();
+            ctx.arc(Math.cos(sa) * holeOrbit, Math.sin(sa) * holeOrbit, holeR, 0, Math.PI * 2);
+            ctx.strokeStyle = rgba(ACCENT, 0.26);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Shaft hub, bore & keyway
       ctx.beginPath();
-      ctx.arc(0, 0, rootR, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(WHITE, 0.14);
+      ctx.arc(0, 0, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = "#060606";
+      ctx.fill();
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 1.15;
       ctx.stroke();
 
-      var spokes = teeth >= 18 ? 6 : 5;
-      for (var s = 0; s < spokes; s++) {
-        var sa = (s * Math.PI * 2) / spokes;
+      var boreR = hubR * 0.48;
+      ctx.beginPath();
+      ctx.arc(0, 0, boreR, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(WHITE, 0.42);
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Keyway notch
+      var kw = Math.max(2, boreR * 0.42);
+      ctx.strokeStyle = rgba(ACCENT, 0.65);
+      ctx.strokeRect(-kw * 0.5, -boreR - kw * 0.45, kw, kw * 0.55);
+
+      // Single reference index tick on hub so exact gear-ratio speed difference is readable
+      if (opts.indexMark !== false) {
         ctx.beginPath();
-        ctx.arc(
-          Math.cos(sa) * (rootR * 0.58),
-          Math.sin(sa) * (rootR * 0.58),
-          rootR * 0.16,
-          0,
-          Math.PI * 2
-        );
-        ctx.strokeStyle = rgba(ACCENT, 0.22);
+        ctx.moveTo(hubR * 0.56, 0);
+        ctx.lineTo(rootR * 0.88, 0);
+        ctx.strokeStyle = rgba(ACCENT_HOT, 0.4);
+        ctx.lineWidth = 1;
         ctx.stroke();
       }
 
-      // Center hub & keyway cross
-      ctx.beginPath();
-      ctx.arc(0, 0, hubR, 0, Math.PI * 2);
-      ctx.strokeStyle = strokeColor;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, 0, hubR * 0.42, 0, Math.PI * 2);
-      ctx.strokeStyle = rgba(WHITE, 0.35);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(-hubR * 0.7, 0);
-      ctx.lineTo(hubR * 0.7, 0);
-      ctx.moveTo(0, -hubR * 0.7);
-      ctx.lineTo(0, hubR * 0.7);
-      ctx.strokeStyle = rgba(ACCENT, 0.45);
-      ctx.stroke();
-
       ctx.restore();
+    }
+
+    // Given gear A at angle `angleA` with `teethA` meshing with gear B placed along
+    // direction `dirAB` (radians), return the exact angle of gear B so tooth peaks
+    // of A center squarely inside tooth valleys of B for all time.
+    function meshPhase(angleA, teethA, teethB, dirAB) {
+      return dirAB + Math.PI - Math.PI / teethB - (teethA / teethB) * (angleA - dirAB);
     }
 
     function makeHeroScene() {
       var trail = [];
       return function render(ctx, w, h, t) {
         ctx.clearRect(0, 0, w, h);
-        drawBlueprintGrid(ctx, w, h, 28, 4, 1);
+        drawBlueprintGrid(ctx, w, h, 28, 4, 0.95);
 
         var isNarrow = w < 760;
-        var originX = isNarrow ? w * 0.62 : w * 0.72;
-        var originY = isNarrow ? h * 0.56 : h * 0.5;
-        var scale = Math.min(w * (isNarrow ? 0.48 : 0.34), h * 0.62);
-        if (scale < 90) scale = 90;
+        // Scale everything from one coherent dimension so proportions never drift
+        var unit = Math.min(w * (isNarrow ? 0.66 : 0.42), h * 0.84);
+        if (unit < 200) unit = 200;
+
+        // Shared metric module for the entire 3-gear reduction train
+        var mod = unit * 0.0088;
+        var Z3 = 28; // Shoulder output bull gear (coaxial with arm shoulder)
+        var Z2 = 20; // Intermediate idler/reduction gear
+        var Z1 = 12; // Drive motor pinion
+        var Rp3 = (mod * Z3) / 2;
+        var Rp2 = (mod * Z2) / 2;
+        var Rp1 = (mod * Z1) / 2;
+
+        // Horizontal floor datum line anchoring the whole robotic cell
+        var floorY = isNarrow ? h * 0.88 : h * 0.845;
+        var shoulderX = isNarrow ? w * 0.46 : w * 0.675;
+        var pedestalH = unit * 0.42;
+        var shoulderY = floorY - pedestalH;
+
+        // Exact tangent gear center positions (no overlap, exact pitch-circle contact)
+        var dir32 = 2.42; // down-left from shoulder to intermediate
+        var D32 = Rp3 + Rp2;
+        var g2x = shoulderX + Math.cos(dir32) * D32;
+        var g2y = shoulderY + Math.sin(dir32) * D32;
+
+        var dir21 = 1.24; // down-right from intermediate to motor pinion
+        var D21 = Rp2 + Rp1;
+        var g1x = g2x + Math.cos(dir21) * D21;
+        var g1y = g2y + Math.sin(dir21) * D21;
 
         // Subtle sweeping CAD scan line
-        var scanX = ((t * 48) % (w + 180)) - 90;
-        var scanGrad = ctx.createLinearGradient(scanX - 90, 0, scanX, 0);
+        var scanX = ((t * 44) % (w + 160)) - 80;
+        var scanGrad = ctx.createLinearGradient(scanX - 80, 0, scanX, 0);
         scanGrad.addColorStop(0, rgba(ACCENT, 0));
-        scanGrad.addColorStop(1, rgba(ACCENT, 0.08));
+        scanGrad.addColorStop(1, rgba(ACCENT, 0.06));
         ctx.fillStyle = scanGrad;
-        ctx.fillRect(scanX - 90, 0, 90, h);
+        ctx.fillRect(scanX - 80, 0, 80, h);
         ctx.beginPath();
         ctx.moveTo(scanX, 0);
         ctx.lineTo(scanX, h);
-        ctx.strokeStyle = rgba(ACCENT, 0.16);
+        ctx.strokeStyle = rgba(ACCENT, 0.14);
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        // Outer drafting rings & protractor ticks
+        // Smooth pick-and-place kinematic cycle driven strictly by shoulder gear Z3
+        var cycle = t * 0.58;
+        // Shoulder oscillates smoothly in upper-right quadrant; output gear Z3 drives arm link 1
+        var shoulderCenter = -0.92;
+        var shoulderAmp = 0.28;
+        var shoulderAng = shoulderCenter + Math.sin(cycle) * shoulderAmp;
+        var angle3 = shoulderAng;
+        var angle2 = meshPhase(angle3, Z3, Z2, dir32);
+        var angle1 = meshPhase(angle2, Z2, Z1, dir21);
+
+        var L1 = unit * 0.3;
+        var L2 = unit * 0.255;
+        // Elbow bends cleanly forward and slightly lifts/lowers between Station A & B
+        var elbowRel = 1.18 + Math.sin(cycle) * 0.42 + Math.cos(cycle * 2) * 0.1;
+        var forearmAng = shoulderAng + elbowRel;
+
+        var elbowX = shoulderX + Math.cos(shoulderAng) * L1;
+        var elbowY = shoulderY + Math.sin(shoulderAng) * L1;
+        var wristX = elbowX + Math.cos(forearmAng) * L2;
+        var wristY = elbowY + Math.sin(forearmAng) * L2;
+
+        // 1. Floor datum rail & hatch lines
+        var railLeft = shoulderX - unit * 0.46;
+        var railRight = Math.min(w - 24, shoulderX + unit * 0.68);
         ctx.save();
-        ctx.translate(originX, originY);
-        var ringR = scale * 0.94;
         ctx.beginPath();
-        ctx.setLineDash([7, 8]);
-        ctx.arc(0, 0, ringR, t * 0.08, t * 0.08 + Math.PI * 2);
-        ctx.strokeStyle = rgba(ACCENT, 0.2);
+        ctx.moveTo(railLeft, floorY);
+        ctx.lineTo(railRight, floorY);
+        ctx.strokeStyle = rgba(ACCENT, 0.48);
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Ground hatching under floor datum
+        ctx.beginPath();
+        for (var hx = railLeft; hx < railRight - 6; hx += 12) {
+          ctx.moveTo(hx, floorY);
+          ctx.lineTo(hx - 7, floorY + 8);
+        }
+        ctx.strokeStyle = rgba(WHITE, 0.18);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Two subtle workstation fixtures on the floor rail along the gripper's path
+        var stA = shoulderX + unit * 0.24;
+        var stB = shoulderX + unit * 0.47;
+        [stA, stB].forEach(function (sx, idx) {
+          var pw = unit * 0.11;
+          var ph = unit * 0.036;
+          ctx.fillStyle = rgba(ACCENT, 0.06);
+          ctx.strokeStyle = rgba(WHITE, 0.34);
+          ctx.lineWidth = 1.1;
+          ctx.fillRect(sx - pw / 2, floorY - ph, pw, ph);
+          ctx.strokeRect(sx - pw / 2, floorY - ph, pw, ph);
+          // Part nest notch
+          ctx.beginPath();
+          ctx.moveTo(sx - pw * 0.22, floorY - ph);
+          ctx.lineTo(sx - pw * 0.22, floorY - ph - 6);
+          ctx.lineTo(sx + pw * 0.22, floorY - ph - 6);
+          ctx.lineTo(sx + pw * 0.22, floorY - ph);
+          ctx.strokeStyle = rgba(ACCENT, 0.45);
+          ctx.stroke();
+          if (!isNarrow) {
+            ctx.font = '500 9px "Manrope", monospace';
+            ctx.fillStyle = rgba(WHITE, 0.42);
+            ctx.fillText(idx === 0 ? "STN A" : "STN B", sx - 13, floorY + 20);
+          }
+        });
+        ctx.restore();
+
+        // 2. Bolted structural pedestal / gearbox column anchored squarely to the floor datum
+        ctx.save();
+        var flangeW = unit * 0.34;
+        var flangeH = Math.max(9, unit * 0.03);
+
+        // Rear structural column frame cleanly framing the 3-gear reduction train
+        var Ro3 = Rp3 + 0.92 * mod;
+        var Ro2 = Rp2 + 0.92 * mod;
+        var gClear = mod * 1.8;
+        var colLeft = g2x - Ro2 - gClear;
+        var colRight = shoulderX + Ro3 + gClear;
+        var colTop = shoulderY - Ro3 - gClear * 0.8;
+        var flangeLeft = colLeft - 14;
+        var flangeRight = colRight + 14;
+
+        ctx.beginPath();
+        ctx.moveTo(colLeft, floorY - flangeH);
+        ctx.lineTo(colLeft, g2y - Ro2 * 0.55);
+        ctx.lineTo(shoulderX - Ro3 * 0.55, colTop);
+        ctx.lineTo(shoulderX + Ro3 * 0.55, colTop);
+        ctx.lineTo(colRight, shoulderY - Ro3 * 0.25);
+        ctx.lineTo(colRight, floorY - flangeH);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(8, 8, 8, 0.72)";
+        ctx.fill();
+        ctx.strokeStyle = rgba(WHITE, 0.26);
+        ctx.lineWidth = 1.15;
+        ctx.stroke();
+
+        // Centerline link connecting the 3 gear shaft axes (shows structural bearing plate)
+        ctx.beginPath();
+        ctx.moveTo(shoulderX, shoulderY);
+        ctx.lineTo(g2x, g2y);
+        ctx.lineTo(g1x, g1y);
+        ctx.strokeStyle = rgba(ACCENT, 0.25);
+        ctx.setLineDash([6, 4]);
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.beginPath();
-        ctx.arc(0, 0, ringR * 0.82, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(WHITE, 0.08);
-        ctx.stroke();
+        // Base mounting flange plate sitting flush on floorY
+        ctx.fillStyle = "#0a0a0a";
+        ctx.strokeStyle = rgba(ACCENT, 0.65);
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(flangeLeft, floorY - flangeH, flangeRight - flangeLeft, flangeH);
+        ctx.strokeRect(flangeLeft, floorY - flangeH, flangeRight - flangeLeft, flangeH);
 
-        // Degree ticks around outer ring
-        ctx.save();
-        ctx.rotate(-t * 0.04);
-        ctx.beginPath();
-        for (var i = 0; i < 72; i++) {
-          var a = (i * Math.PI * 2) / 72;
-          var len = i % 6 === 0 ? 11 : 5;
-          ctx.moveTo(Math.cos(a) * (ringR - len), Math.sin(a) * (ringR - len));
-          ctx.lineTo(Math.cos(a) * ringR, Math.sin(a) * ringR);
-        }
-        ctx.strokeStyle = rgba(ACCENT, 0.28);
-        ctx.stroke();
-        ctx.restore();
+        // Anchor bolts along base flange
+        [flangeLeft + 14, (flangeLeft + flangeRight) * 0.5, flangeRight - 14].forEach(function (bx) {
+          ctx.fillStyle = rgba(ACCENT, 0.55);
+          ctx.fillRect(bx - 3.5, floorY - flangeH - 5, 7, 5);
+          ctx.strokeStyle = rgba(WHITE, 0.4);
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(bx, floorY - flangeH - 6);
+          ctx.lineTo(bx, floorY + 7);
+          ctx.stroke();
+        });
 
-        // Orthographic datum axes
+        // Subtle motor housing outline behind Z1 pinion
         ctx.beginPath();
-        ctx.moveTo(-ringR * 1.15, 0);
-        ctx.lineTo(ringR * 1.15, 0);
-        ctx.moveTo(0, -ringR * 1.15);
-        ctx.lineTo(0, ringR * 1.15);
-        ctx.strokeStyle = rgba(WHITE, 0.12);
-        ctx.setLineDash([12, 6, 2, 6]);
+        ctx.arc(g1x, g1y, Rp1 + mod * 2.1, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(WHITE, 0.16);
+        ctx.setLineDash([3, 4]);
+        ctx.lineWidth = 1;
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
 
-        // Meshing parametric gear train
-        var g1R = scale * 0.38;
-        var g1T = 20;
-        var g2T = 12;
-        var g2R = g1R * (g2T / g1T);
-        var g3T = 14;
-        var g3R = g1R * (g3T / g1T);
+        // 3. Draw the mathematically exact 3-gear reduction train (20° involute-like teeth, shared module)
+        drawGear(ctx, shoulderX, shoulderY, mod, Z3, angle3, rgba(ACCENT, 0.72), rgba(ACCENT, 0.04));
+        drawGear(ctx, g2x, g2y, mod, Z2, angle2, rgba(ACCENT_HOT, 0.66), rgba(ACCENT, 0.035));
+        drawGear(ctx, g1x, g1y, mod, Z1, angle1, rgba(WHITE, 0.54), rgba(WHITE, 0.025));
 
-        var g1x = originX - scale * 0.26;
-        var g1y = originY - scale * 0.18;
-        var g1a = t * 0.35;
+        // Mark exact pitch contact points between meshing gears
+        [
+          { x: shoulderX + Math.cos(dir32) * Rp3, y: shoulderY + Math.sin(dir32) * Rp3 },
+          { x: g2x + Math.cos(dir21) * Rp2, y: g2y + Math.sin(dir21) * Rp2 },
+        ].forEach(function (pt) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+          ctx.fillStyle = rgba(ACCENT_HOT, 0.85);
+          ctx.fill();
+        });
 
-        var meshAngle12 = 0.56;
-        var dist12 = (g1R + g2R) * 0.915;
-        var g2x = g1x + Math.cos(meshAngle12) * dist12;
-        var g2y = g1y + Math.sin(meshAngle12) * dist12;
-        var g2a = -g1a * (g1T / g2T) + Math.PI / g2T;
-
-        var meshAngle23 = 2.02;
-        var dist23 = (g2R + g3R) * 0.915;
-        var g3x = g2x + Math.cos(meshAngle23) * dist23;
-        var g3y = g2y + Math.sin(meshAngle23) * dist23;
-        var g3a = -g2a * (g2T / g3T) + Math.PI / g3T;
-
-        drawGear(ctx, g1x, g1y, g1R, g1T, g1a, rgba(ACCENT, 0.68), rgba(ACCENT, 0.05));
-        drawGear(ctx, g2x, g2y, g2R, g2T, g2a, rgba(ACCENT_HOT, 0.62), rgba(ACCENT, 0.04));
-        drawGear(ctx, g3x, g3y, g3R, g3T, g3a, rgba(WHITE, 0.42), rgba(WHITE, 0.025));
-
-        // 2-link kinematic robotic / gantry arm tracing a figure-8 work envelope
-        var baseX = originX - scale * 0.18;
-        var baseY = originY + scale * 0.42;
-        var l1 = scale * 0.56;
-        var l2 = scale * 0.46;
-        var targetX = originX + scale * 0.34 + Math.cos(t * 0.72) * scale * 0.28;
-        var targetY = originY - scale * 0.04 + Math.sin(t * 1.44) * scale * 0.2;
-
-        var dx = targetX - baseX;
-        var dy = targetY - baseY;
-        var dist = Math.hypot(dx, dy);
-        var maxReach = l1 + l2 - 6;
-        var minReach = Math.abs(l1 - l2) + 6;
-        if (dist > maxReach) dist = maxReach;
-        if (dist < minReach) dist = minReach;
-
-        var cosA = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
-        var angToTarget = Math.atan2(dy, dx);
-        var shoulderAng = angToTarget - Math.acos(Math.max(-1, Math.min(1, cosA)));
-        var elbowX = baseX + Math.cos(shoulderAng) * l1;
-        var elbowY = baseY + Math.sin(shoulderAng) * l1;
-        var endX = baseX + Math.cos(angToTarget) * dist;
-        var endY = baseY + Math.sin(angToTarget) * dist;
-
-        // Toolpath preview envelope (full figure-8 dashed)
+        // 4. Outer dashed reach-envelope arc centered on shoulder pivot
+        ctx.save();
         ctx.beginPath();
-        for (var p = 0; p <= 80; p++) {
-          var pt = (p / 80) * Math.PI * 2;
-          var px = originX + scale * 0.34 + Math.cos(pt) * scale * 0.28;
-          var py = originY - scale * 0.04 + Math.sin(pt * 2) * scale * 0.2;
-          if (p === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        }
+        ctx.setLineDash([6, 7]);
+        ctx.arc(shoulderX, shoulderY, L1 + L2, -1.35, 0.25);
         ctx.strokeStyle = rgba(ACCENT, 0.22);
-        ctx.setLineDash([4, 6]);
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.restore();
 
-        // Recent glowing trail
-        trail.push({ x: endX, y: endY });
-        if (trail.length > 42) trail.shift();
+        // Live TCP trail (end-of-arm gripper center point)
+        var tcpYOffset = unit * 0.085;
+        var tcpX = wristX;
+        var tcpY = wristY + tcpYOffset;
+        trail.push({ x: tcpX, y: tcpY });
+        if (trail.length > 52) trail.shift();
         if (trail.length > 2) {
           for (var k = 1; k < trail.length; k++) {
             var frac = k / trail.length;
             ctx.beginPath();
             ctx.moveTo(trail[k - 1].x, trail[k - 1].y);
             ctx.lineTo(trail[k].x, trail[k].y);
-            ctx.strokeStyle = rgba(ACCENT_HOT, frac * 0.72);
-            ctx.lineWidth = 1 + frac * 1.4;
+            ctx.strokeStyle = rgba(ACCENT_HOT, frac * 0.55);
+            ctx.lineWidth = 1 + frac * 1.1;
             ctx.stroke();
           }
         }
 
-        // Projection datum lines from end effector
-        ctx.save();
-        ctx.strokeStyle = rgba(ACCENT, 0.26);
-        ctx.setLineDash([3, 5]);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(endX, 0);
-        ctx.lineTo(endX, endY);
-        ctx.moveTo(endX, endY);
-        ctx.lineTo(w, endY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        // Arm links (double rail structural styling)
-        function drawLink(ax, ay, bx, by, width, alpha) {
+        // 5. Articulated robotic arm links keyed directly onto output gear Z3's shoulder shaft
+        function drawRobotLink(ax, ay, bx, by, wStart, wEnd, alpha) {
           var ang = Math.atan2(by - ay, bx - ax);
-          var nx = -Math.sin(ang) * width;
-          var ny = Math.cos(ang) * width;
+          var nx = -Math.sin(ang);
+          var ny = Math.cos(ang);
           ctx.beginPath();
-          ctx.moveTo(ax + nx, ay + ny);
-          ctx.lineTo(bx + nx, by + ny);
-          ctx.lineTo(bx - nx, by - ny);
-          ctx.lineTo(ax - nx, ay - ny);
+          ctx.moveTo(ax + nx * wStart, ay + ny * wStart);
+          ctx.lineTo(bx + nx * wEnd, by + ny * wEnd);
+          ctx.arc(bx, by, wEnd, ang + Math.PI / 2, ang - Math.PI / 2, true);
+          ctx.lineTo(ax - nx * wStart, ay - ny * wStart);
+          ctx.arc(ax, ay, wStart, ang - Math.PI / 2, ang + Math.PI / 2, true);
           ctx.closePath();
-          ctx.fillStyle = rgba(ACCENT, 0.06 * alpha);
+          ctx.fillStyle = rgba(ACCENT, 0.07 * alpha);
           ctx.fill();
-          ctx.strokeStyle = rgba(ACCENT, 0.78 * alpha);
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = rgba(ACCENT, 0.85 * alpha);
+          ctx.lineWidth = 1.45;
           ctx.stroke();
 
+          // Internal structural stiffening slot
+          var slotA = 0.24;
+          var slotB = 0.76;
+          var sx0 = ax + (bx - ax) * slotA;
+          var sy0 = ay + (by - ay) * slotA;
+          var sx1 = ax + (bx - ax) * slotB;
+          var sy1 = ay + (by - ay) * slotB;
           ctx.beginPath();
-          ctx.moveTo(ax, ay);
-          ctx.lineTo(bx, by);
-          ctx.strokeStyle = rgba(WHITE, 0.26 * alpha);
-          ctx.lineWidth = 0.8;
+          ctx.moveTo(sx0, sy0);
+          ctx.lineTo(sx1, sy1);
+          ctx.strokeStyle = rgba(WHITE, 0.25 * alpha);
+          ctx.lineWidth = 1;
           ctx.stroke();
         }
 
-        drawLink(baseX, baseY, elbowX, elbowY, 7, 1);
-        drawLink(elbowX, elbowY, endX, endY, 5, 0.92);
+        drawRobotLink(shoulderX, shoulderY, elbowX, elbowY, unit * 0.036, unit * 0.028, 1);
+        drawRobotLink(elbowX, elbowY, wristX, wristY, unit * 0.026, unit * 0.02, 0.96);
 
-        // Joints
+        // Coaxial joints (shoulder keyed to Z3, elbow bearing housing, wrist servo)
         [
-          { x: baseX, y: baseY, r: 10 },
-          { x: elbowX, y: elbowY, r: 7 },
+          { x: shoulderX, y: shoulderY, r: Math.max(9, mod * 2.5) },
+          { x: elbowX, y: elbowY, r: Math.max(7, mod * 1.9) },
+          { x: wristX, y: wristY, r: Math.max(5.5, mod * 1.45) },
         ].forEach(function (j) {
           ctx.beginPath();
           ctx.arc(j.x, j.y, j.r, 0, Math.PI * 2);
           ctx.fillStyle = "#080808";
           ctx.fill();
-          ctx.strokeStyle = rgba(ACCENT, 0.9);
+          ctx.strokeStyle = rgba(ACCENT, 0.95);
           ctx.lineWidth = 1.5;
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(j.x, j.y, j.r * 0.38, 0, Math.PI * 2);
-          ctx.fillStyle = rgba(ACCENT, 0.9);
+          ctx.arc(j.x, j.y, j.r * 0.4, 0, Math.PI * 2);
+          ctx.fillStyle = rgba(ACCENT, 0.92);
           ctx.fill();
         });
 
-        // End effector reticle
+        // 6. Parallel-jaw gripper (level-compensated end-of-arm tooling)
+        var jawOpen = 7 + (0.5 + 0.5 * Math.cos(cycle * 2)) * 6;
+        var gBodyW = Math.max(18, unit * 0.068);
+        var gBodyH = Math.max(10, unit * 0.032);
+        var gTop = wristY + Math.max(5.5, mod * 1.45);
         ctx.save();
-        ctx.translate(endX, endY);
+        ctx.fillStyle = "#090909";
+        ctx.strokeStyle = rgba(ACCENT_HOT, 0.88);
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(wristX - gBodyW / 2, gTop, gBodyW, gBodyH);
+        ctx.strokeRect(wristX - gBodyW / 2, gTop, gBodyW, gBodyH);
+
+        // Neck connecting wrist to gripper body
+        ctx.fillRect(wristX - 3, wristY + 2, 6, gTop - wristY - 2);
+        ctx.strokeRect(wristX - 3, wristY + 2, 6, gTop - wristY - 2);
+
+        // Left & right parallel jaws
+        var jawLen = Math.max(14, unit * 0.048);
+        ctx.fillStyle = rgba(ACCENT, 0.14);
+        ctx.fillRect(wristX - jawOpen - 4, gTop + gBodyH, 4, jawLen);
+        ctx.strokeRect(wristX - jawOpen - 4, gTop + gBodyH, 4, jawLen);
+        ctx.fillRect(wristX + jawOpen, gTop + gBodyH, 4, jawLen);
+        ctx.strokeRect(wristX + jawOpen, gTop + gBodyH, 4, jawLen);
+
+        // TCP crosshair
         ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
-        ctx.strokeStyle = rgba(ACCENT_HOT, 0.82);
-        ctx.lineWidth = 1.2;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
-        ctx.fillStyle = rgba(ACCENT_HOT, 1);
+        ctx.arc(tcpX, tcpY, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = rgba(ACCENT_HOT, 0.95);
         ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(-20, 0);
-        ctx.lineTo(-9, 0);
-        ctx.moveTo(9, 0);
-        ctx.lineTo(20, 0);
-        ctx.moveTo(0, -20);
-        ctx.lineTo(0, -9);
-        ctx.moveTo(0, 9);
-        ctx.lineTo(0, 20);
-        ctx.strokeStyle = rgba(ACCENT_HOT, 0.7);
-        ctx.lineWidth = 1;
-        ctx.stroke();
         ctx.restore();
 
-        // Crisp monospace telemetry readouts
-        if (w >= 540) {
+        // Projection datum lines from TCP
+        ctx.save();
+        ctx.strokeStyle = rgba(ACCENT, 0.22);
+        ctx.setLineDash([3, 5]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tcpX, tcpY);
+        ctx.lineTo(tcpX, floorY);
+        ctx.moveTo(tcpX, tcpY);
+        ctx.lineTo(railRight, tcpY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 7. Accurate engineering annotations & live kinematics telemetry
+        if (w >= 620) {
           ctx.save();
-          ctx.font = '600 11px "Manrope", monospace';
-          ctx.fillStyle = rgba(ACCENT, 0.88);
-          var rx = Math.round(((endX - originX) / scale) * 1000) / 10;
-          var ry = Math.round(((originY - endY) / scale) * 1000) / 10;
-          var deg = Math.round((((shoulderAng * 180) / Math.PI + 360) % 360) * 10) / 10;
-          ctx.fillText("X: " + rx.toFixed(1) + " mm", endX + 18, endY - 12);
-          ctx.fillText("Y: " + ry.toFixed(1) + " mm", endX + 18, endY + 4);
-          ctx.fillStyle = rgba(WHITE, 0.6);
-          ctx.fillText("θ1 " + deg.toFixed(1) + "°", baseX - 60, baseY + 26);
-          ctx.fillText("REV / SPM-CAD-04", w - 140, 96);
-          ctx.fillStyle = rgba(ACCENT, 0.52);
-          ctx.fillText("KINEMATIC ENVELOPE ACTIVE", w - 196, h - 22);
+          ctx.font = '600 10.5px "Manrope", monospace';
+          var xMm = ((tcpX - shoulderX) / unit) * 1000;
+          var yMm = ((floorY - tcpY) / unit) * 1000;
+          var deg1 = (shoulderAng * 180) / Math.PI;
+          var deg2 = (elbowRel * 180) / Math.PI;
+
+          ctx.fillStyle = rgba(ACCENT, 0.9);
+          ctx.fillText("TCP X: " + xMm.toFixed(0) + " mm", tcpX + 18, tcpY - 12);
+          ctx.fillText("TCP Y: " + yMm.toFixed(0) + " mm", tcpX + 18, tcpY + 3);
+
+          ctx.fillStyle = rgba(WHITE, 0.52);
+          ctx.fillText("θ1 " + deg1.toFixed(1) + "°   θ2 " + deg2.toFixed(1) + "°", railLeft, floorY + 22);
+          ctx.fillText("Z1:12  Z2:20  Z3:28  RATIO 2.33:1", shoulderX - unit * 0.44, shoulderY - Rp3 - 18);
+          ctx.fillText("REV / KTPL-ROB-04", w - 144, 96);
+
+          ctx.fillStyle = rgba(ACCENT, 0.48);
+          ctx.textAlign = "right";
+          ctx.fillText("DATUM FLOOR  Y = 0.00 mm", railRight, floorY + 38);
+          ctx.textAlign = "left";
           ctx.restore();
         }
       };
